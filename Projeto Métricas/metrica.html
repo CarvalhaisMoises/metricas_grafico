@@ -1,49 +1,126 @@
 <!DOCTYPE html>
-<html lang="pt-br">
+<html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <title>Resultado da Métrica</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Resultado do cálculo de interações de uma publicação.">
+    <title>Resultado das Métricas</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+    <style>
+        :root {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            color: #172033;
+            background: #f3f6fb;
+        }
+        * { box-sizing: border-box; }
+        body { min-height: 100vh; margin: 0; padding: 24px; }
+        main {
+            width: min(100%, 850px);
+            margin: 32px auto;
+            padding: clamp(22px, 4vw, 36px);
+            background: #fff;
+            border: 1px solid #e3e8f0;
+            border-radius: 18px;
+            box-shadow: 0 16px 45px rgba(27, 39, 64, .08);
+        }
+        .eyebrow { margin: 0 0 8px; color: #5268c8; font-size: .78rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+        h1 { margin: 0 0 24px; font-size: clamp(1.7rem, 5vw, 2.2rem); }
+        .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 28px; }
+        .metric { padding: 18px; border: 1px solid #e3e8f0; border-radius: 12px; background: #f8f9fd; }
+        .metric span { display: block; color: #596579; font-size: .9rem; }
+        .metric strong { display: block; margin-top: 6px; font-size: 1.8rem; }
+        .chart-wrap { position: relative; min-height: 280px; }
+        .error { padding: 16px; border-radius: 10px; background: #fff1f0; color: #9c2525; }
+        .back { display: inline-block; margin-top: 24px; color: #4056b5; font-weight: 650; }
+        @media (max-width: 480px) { body { padding: 12px; } main { margin: 12px auto; } .chart-wrap { min-height: 230px; } }
+    </style>
 </head>
 <body>
-    <h1>Resultado do Engajamento</h1>
-    <p id="resultado">Carregando...</p>
-
-    <canvas id="grafico" width="400" height="200"></canvas>
+    <main>
+        <p class="eyebrow">Análise de conteúdo</p>
+        <h1>Resultado do engajamento</h1>
+        <section id="conteudo" aria-live="polite">
+            <p>Calculando métricas...</p>
+        </section>
+        <a class="back" href="index.html">← Calcular outra publicação</a>
+    </main>
 
     <script>
-    // Captura os dados diretamente da URL
-    const params = new URLSearchParams(location.search); // Pega todos os parâmetros da URL
+        const parametros = new URLSearchParams(window.location.search);
+        const campos = ["curtidas", "comentarios", "compartilhamentos"];
 
-    // Extrai os valores numéricos dos parâmetros. Se não houver, usa 0 como padrão.
-    const curtidas = Number(params.get('curtidas')) || 0;
-    const comentarios = Number(params.get('comentarios')) || 0;
-    const compartilhamentos = Number(params.get('compartilhamentos')) || 0;
+        function lerNumero(campo) {
+            const valor = parametros.get(campo);
 
-    // Soma os três tipos de interação
-    const total = curtidas + comentarios + compartilhamentos;
+            if (valor === null || valor.trim() === "") {
+                return null;
+            }
 
-    // Calcula a média arredondada
-    const media = Math.round(total / 3);
+            const numero = Number(valor);
+            if (!Number.isSafeInteger(numero) || numero < 0) {
+                return null;
+            }
 
-    // Mostra o resultado na tela (dentro do elemento com ID "resultado")
-    document.getElementById('resultado').innerText =
-        `Total de interações: ${total}\nMédia: ${media}`;
+            return numero;
+        }
 
-    // Cria o gráfico de barras usando Chart.js
-    new Chart(document.getElementById('grafico'), {
-        type: 'bar', // Gráfico de barras verticais
-        data: {
-            labels: ['Curtidas', 'Comentários', 'Compartilhamentos'],
-            datasets: [{
-                label: 'Interações',
-                data: [curtidas, comentarios, compartilhamentos],
-                backgroundColor: ['green', 'blue', 'orange'] // Cores de cada barra
-            }]
-        },
-      
-    });
-</script>
+        const valores = campos.map(lerNumero);
+        const conteudo = document.getElementById("conteudo");
 
+        if (valores.some(valor => valor === null)) {
+            conteudo.innerHTML = '<p class="error">Não foi possível calcular. Volte ao formulário e informe números inteiros iguais ou maiores que zero nos três campos.</p>';
+        } else {
+            const [curtidas, comentarios, compartilhamentos] = valores;
+            const total = valores.reduce((soma, valor) => soma + valor, 0);
+            const media = total / valores.length;
+
+            conteudo.innerHTML = `
+                <section class="summary" aria-label="Resumo das métricas">
+                    <div class="metric"><span>Total de interações</span><strong>${total.toLocaleString("pt-BR")}</strong></div>
+                    <div class="metric"><span>Média por categoria</span><strong>${media.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</strong></div>
+                </section>
+                <div class="chart-wrap">
+                    <canvas id="grafico" role="img" aria-label="Gráfico de barras comparando curtidas, comentários e compartilhamentos"></canvas>
+                </div>
+            `;
+
+            if (typeof Chart === "undefined") {
+                const aviso = document.createElement("p");
+                aviso.className = "error";
+                aviso.textContent = "Não foi possível carregar o gráfico. Verifique sua conexão com a internet e atualize a página.";
+                conteudo.appendChild(aviso);
+            } else {
+                new Chart(document.getElementById("grafico"), {
+                    type: "bar",
+                    data: {
+                        labels: ["Curtidas", "Comentários", "Compartilhamentos"],
+                        datasets: [{
+                            label: "Quantidade de interações",
+                            data: valores,
+                            backgroundColor: ["#5268c8", "#20a38a", "#e49a3a"],
+                            borderRadius: 8,
+                            maxBarThickness: 76
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: { callbacks: { label: contexto => ` ${contexto.parsed.y.toLocaleString("pt-BR")} interações` } }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: { precision: 0 },
+                                title: { display: true, text: "Quantidade" }
+                            },
+                            x: { grid: { display: false } }
+                        }
+                    }
+                });
+            }
+        }
+    </script>
 </body>
 </html>
